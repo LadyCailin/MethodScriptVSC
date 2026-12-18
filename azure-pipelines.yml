@@ -25,9 +25,10 @@ jobs:
     persistCredentials: true
     fetchDepth: 0
 
-  - task: NodeTool@0
+  - task: UseNode@1
     inputs:
-      versionSpec: '22.x'
+      versionSource: spec
+      version: '22.x'
 
   - bash: |
       set -euo pipefail
@@ -36,17 +37,9 @@ jobs:
       git diff --quiet
       git diff --cached --quiet
       npm version "$RELEASE_TYPE" --no-git-tag-version --ignore-scripts
-      version=$(node -p "require('./package.json').version")
-      git add -- package.json package-lock.json
-      git commit -m "Release $version" --only -- package.json package-lock.json
-      git push origin HEAD:refs/heads/master
-    displayName: Commit version bump to master
+    displayName: Prepare release version
     env:
       RELEASE_TYPE: ${{ parameters.releaseType }}
-      GIT_AUTHOR_NAME: $(Build.RequestedFor)
-      GIT_AUTHOR_EMAIL: $(Build.RequestedForEmail)
-      GIT_COMMITTER_NAME: $(Build.RequestedFor)
-      GIT_COMMITTER_EMAIL: $(Build.RequestedForEmail)
 
   - bash: |
       set -euo pipefail
@@ -56,6 +49,19 @@ jobs:
     displayName: Build release package
     env:
       VSIX_PATH: $(Build.ArtifactStagingDirectory)/methodscriptvsc.vsix
+
+  - bash: |
+      set -euo pipefail
+      version=$(node -p "require('./package.json').version")
+      git add -- package.json package-lock.json
+      git commit -m "Release $version" --only -- package.json package-lock.json
+      git push origin HEAD:refs/heads/master
+    displayName: Commit version bump to master
+    env:
+      GIT_AUTHOR_NAME: $(Build.RequestedFor)
+      GIT_AUTHOR_EMAIL: $(Build.RequestedForEmail)
+      GIT_COMMITTER_NAME: $(Build.RequestedFor)
+      GIT_COMMITTER_EMAIL: $(Build.RequestedForEmail)
 
   - task: AzureCLI@2
     displayName: Publish to Marketplace

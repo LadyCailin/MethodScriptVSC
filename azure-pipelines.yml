@@ -1,21 +1,69 @@
 trigger: none
 pr: none
 
+parameters:
+- name: releaseType
+  displayName: Release type
+  type: string
+  default: patch
+  values:
+  - major
+  - minor
+  - patch
+
+lockBehavior: sequential
+
 pool:
   vmImage: ubuntu-latest
 
-steps:
-- checkout: none
+jobs:
+- job: Publish
+  displayName: Publish MethodScriptVSC
+  condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/master'), eq(variables['Build.Reason'], 'Manual'))
+  steps:
+  - checkout: self
+    persistCredentials: true
+    fetchDepth: 0
 
-- task: AzureCLI@2
-  displayName: Get Marketplace identity ID
-  inputs:
-    azureSubscription: MethodScriptVSC-Marketplace
-    scriptType: bash
-    scriptLocation: inlineScript
-    inlineScript: |
-      az rest \
-        --url https://app.vssps.visualstudio.com/_apis/profile/profiles/me \
-        --resource 499b84ac-1321-427f-aa17-267ca6975798 \
-        --query id \
-        --output tsv
+  - task: NodeTool@0
+    inputs:
+      versionSpec: '22.x'
+
+  - bash: |
+      set -euo pipefail
+      git fetch origin refs/heads/master
+      git switch --detach FETCH_HEAD
+      git diff --quiet
+      git diff --cached --quiet
+      npm version "$RELEASE_TYPE" --no-git-tag-version --ignore-scripts
+      version=$(node -p "require('./package.json').version")
+      git add -- package.json package-lock.json
+      git commit -m "Release $version" --only -- package.json package-lock.json
+      git push origin HEAD:refs/heads/master
+    displayName: Commit version bump to master
+    env:
+      RELEASE_TYPE: ${{ parameters.releaseType }}
+      GIT_AUTHOR_NAME: $(Build.RequestedFor)
+      GIT_AUTHOR_EMAIL: $(Build.RequestedForEmail)
+      GIT_COMMITTER_NAME: $(Build.RequestedFor)
+      GIT_COMMITTER_EMAIL: $(Build.RequestedForEmail)
+
+  - bash: |
+      set -euo pipefail
+      npm ci --ignore-scripts
+      npm install --global @vscode/vsce@4.1.1
+      vsce package --out "$VSIX_PATH"
+    displayName: Build release package
+    env:
+      VSIX_PATH: $(Build.ArtifactStagingDirectory)/methodscriptvsc.vsix
+
+  - task: AzureCLI@2
+    displayName: Publish to Marketplace
+    inputs:
+      azureSubscription: MethodScriptVSC-Marketplace
+      scriptType: bash
+      scriptLocation: inlineScript
+      inlineScript: |
+        vsce publish --azure-credential --packagePath "$VSIX_PATH"
+    env:
+      VSIX_PATH: $(Build.ArtifactStagingDirectory)/methodscriptvsc.vsix

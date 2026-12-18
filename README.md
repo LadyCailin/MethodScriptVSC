@@ -71,13 +71,15 @@ Make sure you install and run from within the sandbox first, then
 
 ### Publishing
 
-To publish the version on the marketplace, first ensure that the vsce command is up to date,
-so it doesn't fail midway through: `npm install -g vsce`
+Releases are published manually from [Azure Pipelines](https://dev.azure.com/MethodScript/MethodScriptVSC/_build?definitionId=2).
 
-Then run `vsce publish <version>` where `<version>` is one of `major`,
-`minor`, or `patch`. You'll need the Personal Access Token from your organization.
+1. Open the publishing pipeline and select **Run pipeline**.
+2. Select **master**, leave **Commit** empty, and choose **major**, **minor**, or **patch**.
+3. Select **Next: Resources**, then **Run**.
 
-(See https://code.visualstudio.com/api/working-with-extensions/publishing-extension#get-a-personal-access-token)
+The pipeline fetches the latest `master`, bumps the version, and builds the VSIX.
+After packaging succeeds, it commits only the version changes in `package.json` and
+`package-lock.json` to `master`, then publishes that VSIX using federated authentication.
 
-This will publish the version, and create a new commit and release tag. Push the changes
-afterwards, `git push`.
+Contributors need access to the Azure DevOps project and **Queue builds** permission
+on the publishing pipeline.
